@@ -1,6 +1,6 @@
-/* Elaina Baileys maintained distribution. Upstream notices and license are preserved in LICENSE and NOTICE.md. */
 import { platform, release } from 'os';
 import { proto } from '../../WAProto/index.js';
+
 const PLATFORM_MAP = {
     aix: 'AIX',
     darwin: 'Mac OS',
@@ -14,6 +14,7 @@ const PLATFORM_MAP = {
     cygwin: undefined,
     netbsd: undefined
 };
+
 const DEFAULT_BROWSER = 'Chrome';
 const BROWSER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$/;
 const BROWSER_VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9 ._()+:-]{0,63}$/;
@@ -25,10 +26,12 @@ const DEFAULT_VERSIONS = {
     Android: '14.0.0'
 };
 const FALLBACK_TUPLE = ['Ubuntu', DEFAULT_BROWSER, DEFAULT_VERSIONS.Ubuntu];
+
 const normalizeBrowser = browser => {
     const value = typeof browser === 'string' ? browser.trim() : '';
     return BROWSER_NAME_RE.test(value) ? value : undefined;
 };
+
 const normalizeVersion = (version, fallback) => {
     const value = typeof version === 'string' ? version.trim() : '';
     if (BROWSER_VERSION_RE.test(value)) {
@@ -36,6 +39,7 @@ const normalizeVersion = (version, fallback) => {
     }
     return fallback;
 };
+
 const makeBrowserTuple = (os, browser, version) => {
     const name = normalizeBrowser(browser);
     if (!name) {
@@ -51,26 +55,23 @@ const makeBrowserTuple = (os, browser, version) => {
     }
     return [os, name, safeVersion];
 };
+
 const appropriateBrowser = (browser = DEFAULT_BROWSER) => {
     const os = PLATFORM_MAP[platform()] || 'Ubuntu';
     return makeBrowserTuple(os, browser, release()) ||
         makeBrowserTuple(os, DEFAULT_BROWSER, DEFAULT_VERSIONS[os]) ||
         FALLBACK_TUPLE;
 };
+
 export const Browsers = {
     ubuntu: (browser, version) => makeBrowserTuple('Ubuntu', browser, version ?? DEFAULT_VERSIONS.Ubuntu) || appropriateBrowser(),
     macOS: (browser, version) => makeBrowserTuple('Mac OS', browser, version ?? DEFAULT_VERSIONS['Mac OS']) || appropriateBrowser(),
     baileys: (browser, version) => makeBrowserTuple('Baileys', browser, version ?? DEFAULT_VERSIONS.Baileys) || appropriateBrowser(),
     windows: (browser, version) => makeBrowserTuple('Windows', browser, version ?? DEFAULT_VERSIONS.Windows) || appropriateBrowser(),
     android: (browser, version) => makeBrowserTuple('Android', browser, version ?? DEFAULT_VERSIONS.Android) || appropriateBrowser(),
-
     appropriate: browser => appropriateBrowser(browser)
 };
-/**
- * Coerces a browser tuple from user configuration into the shape WhatsApp expects.
- * Invalid input falls back to the host-appropriate Chrome tuple instead of throwing
- * while a socket is starting.
- */
+
 export const sanitizeBrowser = browser => {
     if (Array.isArray(browser) && browser.length >= 3) {
         const os = typeof browser[0] === 'string' && browser[0].trim() ? browser[0].trim() : undefined;
@@ -81,7 +82,30 @@ export const sanitizeBrowser = browser => {
     }
     return appropriateBrowser(DEFAULT_BROWSER);
 };
+
+// --- PERBAIKAN UTAMA: getPlatformId ---
+// Selalu mengembalikan ID browser yang valid (1-6) untuk pairing.
+// Jika menerima array, ambil nama browser dari elemen kedua.
 export const getPlatformId = (browser) => {
-    const platformType = proto.DeviceProps.PlatformType[String(browser).toUpperCase()];
-    return platformType ? platformType.toString() : '1';
+    let browserName;
+
+    if (Array.isArray(browser) && browser.length >= 2) {
+        // Jika browser adalah tuple [OS, Name, Version], ambil Name.
+        browserName = String(browser[1]);
+    } else if (typeof browser === 'string') {
+        browserName = browser;
+    } else {
+        // Fallback jika tipe tidak dikenal.
+        return '1';
+    }
+
+    const platformType = proto.DeviceProps.PlatformType[browserName.toUpperCase()];
+
+    // Pastikan hanya mengembalikan ID yang valid untuk browser (1-6).
+    // Jika tidak ditemukan atau di luar rentang, default ke '1' (Chrome).
+    if (platformType && typeof platformType === 'number' && platformType >= 1 && platformType <= 6) {
+        return platformType.toString();
+    }
+
+    return '1';
 };
