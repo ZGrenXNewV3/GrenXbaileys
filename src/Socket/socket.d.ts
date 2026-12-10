@@ -1,4 +1,7 @@
 /* Elaina Baileys maintained distribution. Upstream notices and license are preserved in LICENSE and NOTICE.md. */
+import { WebSocketClient } from './Client/index.js';
+import { BinaryInfo } from '../WAM/BinaryInfo.js';
+
 export function makeSocket(config: any): {
     type: string;
     ws: WebSocketClient;
@@ -14,6 +17,7 @@ export function makeSocket(config: any): {
         removeAllListeners: (...args: any[]) => any;
         destroy(): void;
     };
+    getStatus: () => 'open' | 'close'; // Ditambahkan karena ada di JS
     authState: {
         creds: any;
         keys: {
@@ -39,7 +43,7 @@ export function makeSocket(config: any): {
     uploadPreKeysToServerIfRequired: () => Promise<void>;
     digestKeyBundle: () => Promise<void>;
     rotateSignedPreKey: () => Promise<void>;
-    requestPairingCode: (phoneNumber: any, customPairingCode: any) => Promise<any>;
+    requestPairingCode: (phoneNumber: any, customPairingCode?: any) => Promise<any>; // customPairingCode opsional
     cancelPairingCode: () => boolean;
     updateServerTimeOffset: ({ attrs }: {
         attrs: any;
@@ -72,6 +76,7 @@ export function makeSocket(config: any): {
         status: string;
         capped: boolean;
         warned: boolean;
+        unlimited: boolean; // Ditambahkan karena ada di JS
         totalQuota?: number;
         usedQuota?: number;
         remaining?: number;
@@ -84,5 +89,3 @@ export function makeSocket(config: any): {
         response: any;
     }>;
 };
-import { WebSocketClient } from './Client/index.js';
-import { BinaryInfo } from '../WAM/BinaryInfo.js';
