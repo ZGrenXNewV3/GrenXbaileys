@@ -5,7 +5,7 @@
 <p><em>A custom WhatsApp Web API library built on top of Baileys — enhanced, modernized, and equipped with a built-in MessageBuilder.</em></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/rexxzyid/elaina-baileys/blob/main/media/Gren.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/ZGrenXNewV3/GrenXbaileys/blob/main/media/Gren.png">
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/rexxzyid/elaina-baileys/blob/main/media/Light-Elaina-Baileys.jpeg">
     <img alt="ZGrenXNewV3 Baileys - Custom WhatsApp Web API Library" src="https://github.com/rexxzyid/elaina-baileys">
   </picture>
