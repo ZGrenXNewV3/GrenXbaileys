@@ -1,11 +1,11 @@
-/* Elaina Baileys maintained distribution. Upstream notices and license are preserved in LICENSE and NOTICE.md. */
+/* GrenX Baileys maintained distribution. Upstream notices and license are preserved in LICENSE and NOTICE.md. */
 import { existsSync, readFileSync } from 'fs';
 import { sep } from 'path';
 import { fileURLToPath } from 'url';
 import { DEFAULT_CONNECTION_CONFIG } from './Defaults/index.js';
 
 const RESET = '\x1b[0m';
-const DECORATION = '═'.repeat(54);
+const LINE = '─'.repeat(60);
 
 const STYLES = {
     red: '91',
@@ -20,7 +20,7 @@ const readPackage = () => {
         return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     }
     catch {
-        return { name: '@rexxhayanasi/elaina-baileys', version: 'unknown', engines: {} };
+        return { name: '@ZGrenXNewV3/GrenXbaileys', version: 'unknown', engines: {} };
     }
 };
 
@@ -55,23 +55,28 @@ export const buildStartupBanner = (options = {}) => {
     const nodeVersion = options.nodeVersion || process.version;
     const enabled = options.color ?? (env.NO_COLOR == null && Boolean(process.stdout.isTTY));
     const paint = paintFor(enabled);
+    
     const minimum = minimumNode(pkg.engines);
     const nodeMajor = Number(nodeVersion.replace(/^v/, '').split('.')[0]);
     const nodeOk = minimum === null || nodeMajor >= minimum;
-    const name = pkg.name || '@rexxhayanasi/elaina-baileys';
+    
+    const name = pkg.name || '@ZGrenXNewV3/GrenXbaileys';
     const version = pkg.version || 'unknown';
     const nodeStatus = nodeOk
-        ? paint('green', '✔')
-        : paint('red', `✖ butuh >=${minimum}`);
+        ? paint('green', '[OK]')
+        : paint('red', `[BUTUH >=${minimum}]`);
+        
     const environment = [`NODE_ENV=${env.NODE_ENV || 'development'}`, `TZ=${env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'system'}`].join(' · ');
+
     return [
-        `${paint('red', '🎄')} ${paint('red', DECORATION)} ${paint('red', '🎄')}`,
-        `   ${paint('green', '❄')}  ${paint('white', 'Selamat Natal dari Elaina Baileys')}`,
-        `   ${paint('yellow', '🎁')}  ${paint('dim', 'Paket')}      ${paint('white', `${name}@${version}`)} ${paint('dim', `(${source})`)}`,
-        `   ${paint('yellow', '⭐')}  ${paint('dim', 'Node')}       ${paint('white', nodeVersion)} · ${process.platform} ${process.arch} ${nodeStatus}`,
-        `   ${paint('yellow', '🔔')}  ${paint('dim', 'WA Web')}     ${paint('white', clientVersion.join('.'))}`,
-        `   ${paint('yellow', '🎅')}  ${paint('dim', 'Lingkungan')} ${paint('white', environment)}`,
-        `${paint('red', '🎄')} ${paint('red', DECORATION)} ${paint('red', '🎄')}`
+        paint('yellow', `╭${LINE}╮`),
+        `  ${paint('green', 'GRENX BAILEYS')} ${paint('dim', `v${version}`)}`,
+        `  ${paint('dim', '─'.repeat(58))}`,
+        `  ${paint('dim', 'Paket      :')} ${paint('white', name)} ${paint('dim', `(${source})`)}`,
+        `  ${paint('dim', 'Node       :')} ${paint('white', nodeVersion)} · ${process.platform} ${process.arch} ${nodeStatus}`,
+        `  ${paint('dim', 'WA Web     :')} ${paint('white', clientVersion.join('.'))}`,
+        `  ${paint('dim', 'Lingkungan :')} ${paint('white', environment)}`,
+        paint('yellow', `╰${LINE}╯`)
     ].join('\n');
 };
 
@@ -79,7 +84,7 @@ let printed = false;
 
 export const printStartupBanner = (options = {}) => {
     const env = options.env || process.env;
-    if (printed || env.ELAINA_BANNER === '0' || env.ELAINA_BANNER === 'false') {
+    if (printed || env.GRENX_BANNER === '0' || env.GRENX_BANNER === 'false') {
         return false;
     }
     printed = true;
