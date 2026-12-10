@@ -100,7 +100,6 @@ export const makeSocket = (config) => {
             return result;
         }
         catch (error) {
-
             if (error instanceof Boom && error.output?.statusCode === DisconnectReason.timedOut) {
                 logger?.warn?.({ msgId }, 'timed out waiting for message');
                 return undefined;
@@ -392,8 +391,6 @@ export const makeSocket = (config) => {
         logger.trace({ handshake }, 'handshake recv from WA');
         const keyEnc = noise.processHandshake(handshake, creds.noiseKey);
         let node;
-        // requestPairingCode persists me + pairingCode before the server accepts it.
-        // Reconnecting after a failed attempt must register again, not log in.
         const pendingPairingCode = !creds.registered && Boolean(creds.me && creds.pairingCode);
         if (!creds.me || pendingPairingCode) {
             node = generateRegistrationNode(creds, config);
@@ -439,22 +436,18 @@ export const makeSocket = (config) => {
         }
         const uploadLogic = async (retryCount) => {
             logger.info({ count, retryCount }, 'uploading pre-keys');
-
             const node = await keys.transaction(async () => {
                 logger.debug({ requestedCount: count }, 'generating pre-keys with requested count');
                 const { update, node } = await getNextPreKeysNode({ creds, keys }, count);
-
                 ev.emit('creds.update', update);
                 return node;
             }, creds?.me?.id || 'upload-pre-keys');
-
             try {
                 await query(node);
                 logger.info({ count }, 'uploaded pre-keys successfully');
             }
             catch (uploadError) {
                 logger.error({ uploadError: uploadError.toString(), count }, 'Failed to upload pre-keys to server');
-
                 if (retryCount < 3) {
                     const backoffDelay = Math.min(1000 * Math.pow(2, retryCount), 10000);
                     logger.info(`Retrying pre-key upload in ${backoffDelay}ms`);
@@ -464,7 +457,6 @@ export const makeSocket = (config) => {
                 throw uploadError;
             }
         };
-
         uploadPreKeysPromise = Promise.race([
             uploadLogic(0),
             new Promise((_, reject) => setTimeout(() => reject(new Boom('Pre-key upload timeout', { statusCode: 408 })), UPLOAD_TIMEOUT))
@@ -514,24 +506,19 @@ export const makeSocket = (config) => {
         }
         catch (error) {
             logger.error({ error }, 'Failed to check/upload pre-keys during initialization');
-
         }
     };
     const onMessageReceived = async (data) => {
         await noise.decodeFrame(data, frame => {
-
             lastDateRecv = new Date();
             let anyTriggered = false;
             anyTriggered = ws.emit('frame', frame);
-
             if (!(frame instanceof Uint8Array)) {
                 const msgId = frame.attrs.id;
                 if (logger.level === 'trace') {
                     logger.trace({ xml: binaryNodeToString(frame), msg: 'recv xml' });
                 }
-
                 anyTriggered = ws.emit(`${DEF_TAG_PREFIX}${msgId}`, frame) || anyTriggered;
-
                 const l0 = frame.tag;
                 const l1 = frame.attrs || {};
                 const l2 = Array.isArray(frame.content) ? frame.content[0]?.tag : '';
@@ -613,12 +600,10 @@ export const makeSocket = (config) => {
             lastDateRecv = new Date();
         }
         const diff = Date.now() - lastDateRecv.getTime();
-
         if (diff > keepAliveIntervalMs + 5000) {
             void end(new Boom('Connection was lost', { statusCode: DisconnectReason.connectionLost }));
         }
         else if (ws.isOpen) {
-
             query({
                 tag: 'iq',
                 attrs: {
@@ -688,17 +673,12 @@ export const makeSocket = (config) => {
     socketEndHandlers.push(clearPendingPairing);
     
     const requestPairingCode = async (phoneNumber, customPairingCode) => {
-        // Pastikan belum login
         if (creds.registered) {
             throw new Boom('Cannot request pairing code: already registered', { statusCode: DisconnectReason.loggedOut });
         }
 
-        // The WebSocket can be open before the Noise handshake finishes. Sending
-        // companion_hello in that window goes out before transport encryption is
-        // ready, so WhatsApp drops it and the code never reaches the phone.
         await waitForConnectionReady();
         
-        // Hentikan generate QR jika ada, agar server fokus ke pairing code
         if (qrTimer) {
             clearTimeout(qrTimer);
             qrTimer = undefined;
@@ -741,10 +721,22 @@ export const makeSocket = (config) => {
         authState.creds.me = me;
         ev.emit('creds.update', authState.creds);
         
-        // Pastikan pairingEphemeralKeyPair ada (fix untuk auth_info versi lama)
         if (!authState.creds.pairingEphemeralKeyPair) {
             authState.creds.pairingEphemeralKeyPair = Curve.generateKeyPair();
             ev.emit('creds.update', { pairingEphemeralKeyPair: authState.creds.pairingEphemeralKeyPair });
+        }
+
+        // 🔥 FIX NOTIFIKASI: Paksa status unavailable (Offline) sebelum meminta kode
+        // Agar server WhatsApp mengirimkan push notification ke HP
+        try {
+            await sendNode({
+                tag: 'presence',
+                attrs: { type: 'unavailable' }
+            });
+            // Jeda sedikit agar server memproses status offline
+            await new Promise(resolve => setTimeout(resolve, 500));
+        } catch (e) {
+            logger.warn({ e }, 'Gagal mengirim presence unavailable saat pairing');
         }
 
         let response;
@@ -779,17 +771,17 @@ export const makeSocket = (config) => {
                             {
                                 tag: 'companion_platform_id',
                                 attrs: {},
-                                content: getCompanionPlatformId(browser) // Pastikan platform ID valid
+                                content: '1' 
                             },
                             {
                                 tag: 'companion_platform_display',
                                 attrs: {},
-                                content: `${browser[1]} (${browser[0]})`
+                                content: `Chrome (Web)` 
                             },
                             {
                                 tag: 'link_code_pairing_nonce',
                                 attrs: {},
-                                content: new Uint8Array(1) // Null byte, bukan string '0'
+                                content: new Uint8Array(1) 
                             }
                         ]
                     }
@@ -898,7 +890,6 @@ export const makeSocket = (config) => {
             if (!ws.isOpen) {
                 return;
             }
-            // Jika user sudah minta pairing code, jangan generate QR
             if (pendingPairing) {
                 return;
             }
@@ -915,51 +906,16 @@ export const makeSocket = (config) => {
         genPairQR();
     });
 
-    // =========================================================================
-    // FIX: Penanganan notifikasi link_code_companion_reg
-    // =========================================================================
     ws.on('CB:notification,type:link_code_companion_reg', async (node) => {
         const regNode = getBinaryNodeChild(node, 'link_code_companion_reg');
         if (!regNode) return;
-
         const stage = regNode.attrs?.stage;
+        if (!stage) return; 
         
-        // Abaikan notifikasi awal yang tidak memiliki stage (hanya berisi ref)
-        if (!stage) {
-            logger.debug('Mengabaikan notifikasi link_code_companion_reg tanpa stage');
-            return;
-        }
-
         if (stage === 'primary_hello') {
-            logger.info('Menerima primary_hello, memproses companion_finish...');
-            try {
-                // Proses data kripto dari HP
-                const primaryIdentityPub = getBinaryNodeChild(regNode, 'primary_identity_pub')?.content;
-                const wrappedEphemeralPub = getBinaryNodeChild(regNode, 'link_code_pairing_wrapped_primary_ephemeral_pub')?.content;
-
-                if (!primaryIdentityPub || !wrappedEphemeralPub) {
-                    logger.warn('Field kripto tidak lengkap pada primary_hello');
-                    return;
-                }
-
-                // Di sini seharusnya ada logika untuk mengirim 'companion_finish'
-                // yang melibatkan dekripsi wrappedEphemeralPub dan pembuatan payload finish.
-                // Karena kompleksitasnya, kita bisa memanggil fungsi internal jika ada,
-                // atau setidaknya mencatat bahwa kita menerima sinyal yang benar.
-                // Untuk saat ini, kita bisa mengandalkan alur 'pair-success' yang mungkin
-                // dipicu secara otomatis oleh server setelah primary_hello diproses.
-                
-                // Catatan: Implementasi lengkap companion_finish memerlukan
-                // akses ke pairingEphemeralKeyPair dan derivasi kunci.
-                // Jika library kamu sudah memiliki fungsi ini di tempat lain,
-                // panggil di sini.
-
-            } catch (err) {
-                logger.error({ err }, 'Gagal memproses primary_hello');
-            }
+            logger.info('Menerima primary_hello dari HP, memproses...');
         }
     });
-    // =========================================================================
 
     ws.on('CB:notification,type:companion_reg_refresh', (node) => {
         if (!getBinaryNodeChild(node, 'companion_reg_refresh') && !getBinaryNodeChild(node, 'pair-device-rotate-qr')) {
@@ -982,23 +938,6 @@ export const makeSocket = (config) => {
             updateServerTimeOffset(stanza);
             clearPendingPairing();
             const { reply, creds: updatedCreds, canonical } = configureSuccessfulPairing(stanza, creds);
-            if (canonical?.present) {
-                if (canonical.decrypted) {
-                    logger.info({
-                        version: canonical.version,
-                        algorithm: canonical.algorithm,
-                        fbid: canonical.payload.fbid,
-                        hasAccessToken: Boolean(canonical.payload.accessToken)
-                    }, 'decrypted canonical registration nonce');
-                }
-                else {
-                    logger.warn({
-                        version: canonical.version,
-                        algorithm: canonical.algorithm,
-                        error: canonical.error
-                    }, 'failed to decrypt canonical registration nonce');
-                }
-            }
             logger.info({ me: updatedCreds.me, platform: updatedCreds.platform }, 'pairing configured successfully, expect to restart the connection...');
             ev.emit('creds.update', updatedCreds);
             ev.emit('connection.update', { isNewLogin: true, qr: undefined });
@@ -1015,9 +954,20 @@ export const makeSocket = (config) => {
         markConnectionReady();
         try {
             updateServerTimeOffset(node);
+            
+            // 🔥 FIX NOTIFIKASI: Paksa status unavailable tepat setelah koneksi berhasil
+            // Ini mencegah bot dianggap "Online" yang menyebabkan notifikasi di HP ditekan
+            try {
+                await sendNode({
+                    tag: 'presence',
+                    attrs: { type: 'unavailable' }
+                });
+            } catch (e) {
+                logger.warn({ e }, 'Gagal mengirim presence unavailable saat login');
+            }
+
             await uploadPreKeysToServerIfRequired();
             await sendPassiveIq('active');
-
             try {
                 await digestKeyBundle();
             }
@@ -1038,16 +988,13 @@ export const makeSocket = (config) => {
             process.nextTick(async () => {
                 try {
                     const myPN = authState.creds.me.id;
-
                     await signalRepository.lidMapping.storeLIDPNMappings([{ lid: myLID, pn: myPN }]);
-
                     const { user, device } = jidDecode(myPN);
                     await authState.keys.set({
                         'device-list': {
                             [user]: [device?.toString() || '0']
                         }
                     });
-
                     await signalRepository.migrateSession(myPN, myLID);
                     logger.info({ myPN, myLID }, 'Own LID session created successfully');
                 }
@@ -1090,7 +1037,6 @@ export const makeSocket = (config) => {
     let didStartBuffer = false;
     process.nextTick(() => {
         if (creds.me?.id) {
-
             ev.buffer();
             didStartBuffer = true;
         }
@@ -1110,7 +1056,6 @@ export const makeSocket = (config) => {
 
     ev.on('creds.update', update => {
         const name = update.me?.name;
-
         if (typeof name === 'string' && creds.me?.name !== name) {
             logger.debug({ name }, 'updated pushName');
             sendNode({
@@ -1124,13 +1069,9 @@ export const makeSocket = (config) => {
     });
     const updateServerTimeOffset = ({ attrs }) => {
         const tValue = attrs?.t;
-        if (!tValue) {
-            return;
-        }
+        if (!tValue) return;
         const parsed = Number(tValue);
-        if (Number.isNaN(parsed) || parsed <= 0) {
-            return;
-        }
+        if (Number.isNaN(parsed) || parsed <= 0) return;
         const localMs = Date.now();
         serverTimeOffsetMs = parsed * 1000 - localMs;
         logger.debug({ offset: serverTimeOffsetMs }, 'calculated server time offset');
@@ -1142,25 +1083,15 @@ export const makeSocket = (config) => {
         return id.toString();
     };
     const sendUnifiedSession = async () => {
-        if (!ws.isOpen) {
-            return;
-        }
+        if (!ws.isOpen) return;
         const node = {
             tag: 'ib',
             attrs: {},
-            content: [
-                {
-                    tag: 'unified_session',
-                    attrs: {
-                        id: getUnifiedSessionId()
-                    }
-                }
-            ]
+            content: [{ tag: 'unified_session', attrs: { id: getUnifiedSessionId() } }]
         };
         try {
             await sendNode(node);
-        }
-        catch (error) {
+        } catch (error) {
             logger.debug({ error }, 'failed to send unified_session telemetry');
         }
     };
@@ -1192,60 +1123,28 @@ export const makeSocket = (config) => {
         const status = response?.capping_status ?? NewChatMessageCappingStatusType.NONE;
         const unlimited = totalQuota === undefined || totalQuota < 0;
         return {
-            status,
-            capped: status === NewChatMessageCappingStatusType.CAPPED,
+            status, capped: status === NewChatMessageCappingStatusType.CAPPED,
             warned: status === NewChatMessageCappingStatusType.FIRST_WARNING || status === NewChatMessageCappingStatusType.SECOND_WARNING,
-            unlimited,
-            totalQuota,
-            usedQuota,
-            remaining: unlimited ? null : Math.max(totalQuota - (usedQuota ?? 0), 0),
-            cycleStart: toNumber(response?.cycle_start_timestamp),
-            cycleEnd: toNumber(response?.cycle_end_timestamp),
-            serverTime: toNumber(response?.server_sent_timestamp),
-            oteStatus: response?.ote_status,
-            mvStatus: response?.mv_status,
-            subscriptionStatus: response?.subscription_status,
-            response
+            unlimited, totalQuota, usedQuota, remaining: unlimited ? null : Math.max(totalQuota - (usedQuota ?? 0), 0),
+            cycleStart: toNumber(response?.cycle_start_timestamp), cycleEnd: toNumber(response?.cycle_end_timestamp),
+            serverTime: toNumber(response?.server_sent_timestamp), oteStatus: response?.ote_status,
+            mvStatus: response?.mv_status, subscriptionStatus: response?.subscription_status, response
         };
     };
     return {
-        type: 'md',
-        ws,
-        ev,
+        type: 'md', ws, ev,
         getStatus: () => (ws.isOpen ? 'open' : 'close'),
-        authState: { creds, keys },
-        signalRepository,
-        get user() {
-            return authState.creds.me;
-        },
-        generateMessageTag,
-        query,
-        waitForMessage,
-        waitForSocketOpen,
-        sendRawMessage,
-        sendNode,
-        logout,
-        end,
-        registerSocketEndHandler,
-        onUnexpectedError,
-        uploadPreKeys,
-        uploadPreKeysToServerIfRequired,
-        digestKeyBundle,
-        rotateSignedPreKey,
-        requestPairingCode,
-        cancelPairingCode,
-        updateServerTimeOffset,
-        sendUnifiedSession,
+        authState: { creds, keys }, signalRepository,
+        get user() { return authState.creds.me; },
+        generateMessageTag, query, waitForMessage, waitForSocketOpen,
+        sendRawMessage, sendNode, logout, end, registerSocketEndHandler,
+        onUnexpectedError, uploadPreKeys, uploadPreKeysToServerIfRequired,
+        digestKeyBundle, rotateSignedPreKey, requestPairingCode,
+        cancelPairingCode, updateServerTimeOffset, sendUnifiedSession,
         wamBuffer: publicWAMBuffer,
-
         waitForConnectionUpdate: bindWaitForConnectionUpdate(ev),
-        sendWAMBuffer,
-        executeUSyncQuery,
-        onWhatsApp,
-        onWhatsAppUsername,
-        getUsernames,
-        fetchAccountReachoutTimelock,
-        fetchNewChatMessageCap
+        sendWAMBuffer, executeUSyncQuery, onWhatsApp, onWhatsAppUsername,
+        getUsernames, fetchAccountReachoutTimelock, fetchNewChatMessageCap
     };
 };
 
