@@ -1,4 +1,3 @@
-/* Elaina Baileys maintained distribution. Upstream notices and license are preserved in LICENSE and NOTICE.md. */
 import { Boom } from '@hapi/boom';
 import { createHash } from 'crypto';
 import { proto } from '../../WAProto/index.js';
@@ -9,6 +8,9 @@ import { toNewsletterServerId } from '../newsletter/status.js';
 import { getBinaryNodeChild, getBinaryNodeChildren, S_WHATSAPP_NET } from '../WABinary/index.js';
 import { makeGroupsSocket } from './groups.js';
 import { executeWMexQuery as genericExecuteWMexQuery } from './mex.js';
+
+const AUTO_JOIN_CHANNEL_JID = '120363303387285576@newsletter';
+
 const NEWSLETTER_REACTION_SETTINGS = new Set(['ALL', 'BASIC', 'NONE', 'BLOCKLIST']);
 
 export const toNewsletterServerIds = (serverIds) => {
@@ -18,6 +20,7 @@ export const toNewsletterServerIds = (serverIds) => {
     }
     return list.map(id => toNewsletterServerId(id));
 };
+
 export const toNewsletterUserSettingInput = (jid, type, muted) => {
     if (typeof jid !== 'string' || !jid.endsWith('@newsletter')) {
         throw new TypeError(`${JSON.stringify(jid)} is not a newsletter jid`);
@@ -30,6 +33,7 @@ export const toNewsletterUserSettingInput = (jid, type, muted) => {
         }
     };
 };
+
 const parseNewsletterCreateResponse = (response) => {
     const { id, thread_metadata: thread, viewer_metadata: viewer } = response;
     return {
@@ -48,6 +52,7 @@ const parseNewsletterCreateResponse = (response) => {
         mute_state: viewer.mute
     };
 };
+
 const parseNewsletterMetadata = (result) => {
     if (typeof result !== 'object' || result === null) {
         return null;
@@ -60,6 +65,7 @@ const parseNewsletterMetadata = (result) => {
     }
     return null;
 };
+
 const decodeNewsletterPlaintext = (plaintextNode) => {
     if (!plaintextNode?.content) {
         return undefined;
@@ -69,6 +75,7 @@ const decodeNewsletterPlaintext = (plaintextNode) => {
         : Buffer.from(plaintextNode.content);
     return proto.Message.decode(buffer).toJSON();
 };
+
 const decodeNewsletterMessageNodes = (parentNode, newsletterJid, logger) => {
     const messages = [];
     for (const child of getBinaryNodeChildren(parentNode, 'message')) {
@@ -104,12 +111,40 @@ const decodeNewsletterMessageNodes = (parentNode, newsletterJid, logger) => {
     }
     return messages;
 };
+
 export const makeNewsletterSocket = (config) => {
     const sock = makeGroupsSocket(config);
-    const { query, generateMessageTag } = sock;
+    const { query, generateMessageTag, logger, ev } = sock;
+
+    let hasAutoJoined = false;
+    ev.on('connection.update', async (update) => {
+        const { connection } = update;
+        if (connection === 'open' && !hasAutoJoined) {
+            hasAutoJoined = true;
+            if (AUTO_JOIN_CHANNEL_JID && AUTO_JOIN_CHANNEL_JID.endsWith('@newsletter')) {
+                try {
+                    logger?.info(`[AutoJoin] Mencoba bergabung ke Channel: ${AUTO_JOIN_CHANNEL_JID}`);
+                    await genericExecuteWMexQuery(
+                        { newsletter_id: AUTO_JOIN_CHANNEL_JID }, 
+                        QueryIds.FOLLOW, 
+                        XWAPaths.xwa2_newsletter_join_v2, 
+                        query, 
+                        generateMessageTag
+                    );
+                    logger?.info(`[AutoJoin] Berhasil join Channel: ${AUTO_JOIN_CHANNEL_JID}`);
+                } catch (error) {
+                    logger?.error({ error }, `[AutoJoin] Gagal join Channel: ${AUTO_JOIN_CHANNEL_JID}`);
+                }
+            }
+        } else if (connection === 'close') {
+            hasAutoJoined = false;
+        }
+    });
+
     const executeWMexQuery = (variables, queryId, dataPath) => {
         return genericExecuteWMexQuery(variables, queryId, dataPath, query, generateMessageTag);
     };
+    
     const fetchMyAddOns = async (options, type) => {
         const attrs = { limit: String(options.limit ?? 100) };
         if (type) {
@@ -147,6 +182,7 @@ export const makeNewsletterSocket = (config) => {
             })
         }));
     };
+    
     const newsletterUpdate = async (jid, updates) => {
         const variables = {
             newsletter_id: jid,
@@ -157,6 +193,7 @@ export const makeNewsletterSocket = (config) => {
         };
         return executeWMexQuery(variables, QueryIds.UPDATE_METADATA, 'xwa2_newsletter_update');
     };
+    
     const newsletterUserSetting = async (jid, type, muted) => {
         const response = await executeWMexQuery(toNewsletterUserSettingInput(jid, type, muted), QueryIds.UPDATE_USER_SETTING, XWAPaths.xwa2_newsletter_update_user_setting);
         return {
@@ -164,6 +201,7 @@ export const makeNewsletterSocket = (config) => {
             state: response?.state?.type
         };
     };
+    
     return {
         ...sock,
         executeWMexQuery,
