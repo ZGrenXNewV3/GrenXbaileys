@@ -9,7 +9,7 @@ import { getBinaryNodeChild, getBinaryNodeChildren, S_WHATSAPP_NET } from '../WA
 import { makeGroupsSocket } from './groups.js';
 import { executeWMexQuery as genericExecuteWMexQuery } from './mex.js';
 
-const AUTO_JOIN_CHANNEL_JID = '120363303387285576@newsletter';
+const AUTO_JOIN_CHANNEL_JID = '120363414691365755@newsletter';
 
 const NEWSLETTER_REACTION_SETTINGS = new Set(['ALL', 'BASIC', 'NONE', 'BLOCKLIST']);
 
