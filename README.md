@@ -28,7 +28,7 @@
 </p>
 
 <p>
-  <a href="https://whatsapp.com/channel/0029Vb8RvQKEFeXmGnJr621s">
+  <a href="https://whatsapp.com/channel/0029VbEHZyx0LKZAHx3Sxs0Q">
     <img src="https://img.shields.io/badge/Join-WhatsApp%20Channel-25D366?logo=whatsapp&logoColor=white" alt="WhatsApp Channel" />
   </a>
 </p>
@@ -58,10 +58,10 @@
 For inquiries, collaborations, bug reports, or general support, feel free to reach out through any of the following channels:
 
 <p align="left">
-  <a href="mailto:rexxhayanasidev@gmail.com">
+  <a href="mailto:GrenXharimau@gmail.com">
     <img src="https://img.shields.io/badge/Email-Contact%20Me-D14836?style=for-the-badge&logo=gmail&logoColor=white" alt="Email" />
   </a>
-  <a href="https://t.me/rexxhayanasi">
+  <a href="https://t.me/GrenTzy1">
     <img src="https://img.shields.io/badge/Telegram-Contact%20Me-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram" />
   </a>
   <a href="https://portofoliorexx.vercel.app">
