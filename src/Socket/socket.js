@@ -686,11 +686,24 @@ export const makeSocket = (config) => {
         return wasPending;
     };
     socketEndHandlers.push(clearPendingPairing);
+    
     const requestPairingCode = async (phoneNumber, customPairingCode) => {
+        // Pastikan belum login
+        if (creds.registered) {
+            throw new Boom('Cannot request pairing code: already registered', { statusCode: DisconnectReason.loggedOut });
+        }
+
         // The WebSocket can be open before the Noise handshake finishes. Sending
         // companion_hello in that window goes out before transport encryption is
         // ready, so WhatsApp drops it and the code never reaches the phone.
         await waitForConnectionReady();
+        
+        // Hentikan generate QR jika ada, agar server fokus ke pairing code
+        if (qrTimer) {
+            clearTimeout(qrTimer);
+            qrTimer = undefined;
+        }
+
         if (pendingPairing) {
             const secondsLeft = Math.max(0, Math.ceil((pendingPairing.expiresAt - Date.now()) / 1000));
             throw new Boom('a pairing code is already pending; finish it, wait for it to expire, or call cancelPairingCode()', {
@@ -727,6 +740,13 @@ export const makeSocket = (config) => {
         authState.creds.pairingCode = pairingCode;
         authState.creds.me = me;
         ev.emit('creds.update', authState.creds);
+        
+        // Pastikan pairingEphemeralKeyPair ada (fix untuk auth_info versi lama)
+        if (!authState.creds.pairingEphemeralKeyPair) {
+            authState.creds.pairingEphemeralKeyPair = Curve.generateKeyPair();
+            ev.emit('creds.update', { pairingEphemeralKeyPair: authState.creds.pairingEphemeralKeyPair });
+        }
+
         let response;
         try {
             response = await query({
@@ -876,6 +896,10 @@ export const makeSocket = (config) => {
         let qrMs = qrTimeout || 60000;
         const genPairQR = () => {
             if (!ws.isOpen) {
+                return;
+            }
+            // Jika user sudah minta pairing code, jangan generate QR
+            if (pendingPairing) {
                 return;
             }
             const refNode = refNodes.shift();
