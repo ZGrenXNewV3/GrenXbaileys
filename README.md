@@ -1,13 +1,13 @@
 <div align="center">
 
-<h1>💫 @rexxhayanasi/elaina-baileys</h1>
+<h1>💫 @ZGrenXNewV3-baileys</h1>
 
 <p><em>A custom WhatsApp Web API library built on top of Baileys — enhanced, modernized, and equipped with a built-in MessageBuilder.</em></p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/rexxzyid/elaina-baileys/blob/main/media/Dark-Elaina-Baileys.jpeg">
   <source media="(prefers-color-scheme: light)" srcset="https://github.com/rexxzyid/elaina-baileys/blob/main/media/Light-Elaina-Baileys.jpeg">
-    <img alt="Elaina Baileys - Custom WhatsApp Web API Library" src="https://github.com/rexxzyid/elaina-baileys">
+    <img alt="ZGrenXNewV3 Baileys - Custom WhatsApp Web API Library" src="https://github.com/rexxzyid/elaina-baileys">
   </picture>
 
 <br /><br />
@@ -40,7 +40,7 @@
 </div>
 
 > [!IMPORTANT]
-> **`@rexxhayanasi/elaina-baileys`** is an unofficial WhatsApp Web API library. It is not affiliated with, authorized, maintained, sponsored, or endorsed by WhatsApp or Meta.
+> **`@ZGrenXNewV3-baileys`** is an unofficial WhatsApp Web API library. It is not affiliated with, authorized, maintained, sponsored, or endorsed by WhatsApp or Meta.
 >
 > Please use this project responsibly and ensure compliance with WhatsApp's Terms of Service and all applicable laws.
 
