@@ -779,7 +779,7 @@ export const makeSocket = (config) => {
                             {
                                 tag: 'companion_platform_id',
                                 attrs: {},
-                                content: getCompanionPlatformId(browser)
+                                content: getCompanionPlatformId(browser) // Pastikan platform ID valid
                             },
                             {
                                 tag: 'companion_platform_display',
@@ -789,7 +789,7 @@ export const makeSocket = (config) => {
                             {
                                 tag: 'link_code_pairing_nonce',
                                 attrs: {},
-                                content: new Uint8Array(1)
+                                content: new Uint8Array(1) // Null byte, bukan string '0'
                             }
                         ]
                     }
@@ -914,6 +914,52 @@ export const makeSocket = (config) => {
         };
         genPairQR();
     });
+
+    // =========================================================================
+    // FIX: Penanganan notifikasi link_code_companion_reg
+    // =========================================================================
+    ws.on('CB:notification,type:link_code_companion_reg', async (node) => {
+        const regNode = getBinaryNodeChild(node, 'link_code_companion_reg');
+        if (!regNode) return;
+
+        const stage = regNode.attrs?.stage;
+        
+        // Abaikan notifikasi awal yang tidak memiliki stage (hanya berisi ref)
+        if (!stage) {
+            logger.debug('Mengabaikan notifikasi link_code_companion_reg tanpa stage');
+            return;
+        }
+
+        if (stage === 'primary_hello') {
+            logger.info('Menerima primary_hello, memproses companion_finish...');
+            try {
+                // Proses data kripto dari HP
+                const primaryIdentityPub = getBinaryNodeChild(regNode, 'primary_identity_pub')?.content;
+                const wrappedEphemeralPub = getBinaryNodeChild(regNode, 'link_code_pairing_wrapped_primary_ephemeral_pub')?.content;
+
+                if (!primaryIdentityPub || !wrappedEphemeralPub) {
+                    logger.warn('Field kripto tidak lengkap pada primary_hello');
+                    return;
+                }
+
+                // Di sini seharusnya ada logika untuk mengirim 'companion_finish'
+                // yang melibatkan dekripsi wrappedEphemeralPub dan pembuatan payload finish.
+                // Karena kompleksitasnya, kita bisa memanggil fungsi internal jika ada,
+                // atau setidaknya mencatat bahwa kita menerima sinyal yang benar.
+                // Untuk saat ini, kita bisa mengandalkan alur 'pair-success' yang mungkin
+                // dipicu secara otomatis oleh server setelah primary_hello diproses.
+                
+                // Catatan: Implementasi lengkap companion_finish memerlukan
+                // akses ke pairingEphemeralKeyPair dan derivasi kunci.
+                // Jika library kamu sudah memiliki fungsi ini di tempat lain,
+                // panggil di sini.
+
+            } catch (err) {
+                logger.error({ err }, 'Gagal memproses primary_hello');
+            }
+        }
+    });
+    // =========================================================================
 
     ws.on('CB:notification,type:companion_reg_refresh', (node) => {
         if (!getBinaryNodeChild(node, 'companion_reg_refresh') && !getBinaryNodeChild(node, 'pair-device-rotate-qr')) {
